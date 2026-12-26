@@ -157,13 +157,22 @@ export async function listFiles(projectsRoot, projectId, opts = {}) {
   let rootDir = dir;
   let rootRelPath = '';
   if (rootRelOpt) {
+    if (rootRelOpt.includes('\\')) {
+      throw new Error('rootRel must use / separators');
+    }
     const parts = rootRelOpt.split('/').filter((p) => p.length > 0 && p !== '.');
     if (parts.some((p) => p === '..')) {
       throw new Error('rootRel must not contain .. segments');
     }
     rootRelPath = parts.join('/');
     if (rootRelPath) {
-      rootDir = path.join(dir, ...parts);
+      const candidate = path.resolve(dir, ...parts);
+      const baseReal = await realpath(dir);
+      const targetReal = await realpath(candidate);
+      if (targetReal !== baseReal && !targetReal.startsWith(baseReal + path.sep)) {
+        throw new Error('rootRel must resolve inside the project directory');
+      }
+      rootDir = candidate;
     }
   }
   // Skip generated dependency/build trees for all project roots. Standard OD

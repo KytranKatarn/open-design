@@ -2266,6 +2266,11 @@ export async function fetchProjectFiles(
     const baseCacheKey = projectFilesCacheKey(projectId, options?.workspaceContext);
     const pathFilter = typeof options?.path === 'string' && options.path.trim() ? options.path.trim() : null;
     const cacheKey = pathFilter ? `${baseCacheKey}:path:${encodeURIComponent(pathFilter)}` : baseCacheKey;
+    // Register this key before awaiting so a concurrent invalidation can
+    // advance its generation and make an in-flight read stale.
+    if (!projectFilesCacheGenerations.has(cacheKey)) {
+      projectFilesCacheGenerations.set(cacheKey, 0);
+    }
     const cacheGeneration = projectFilesCacheGenerations.get(cacheKey) ?? 0;
     const get = options?.fresh ? forceSharedCancellableGet : sharedCancellableGet;
     return await get(

@@ -7,6 +7,7 @@ import { ProjectPublicFileStopPendingError } from '../../collab/project-public-f
 import type { ProjectDeleteResponse } from '@open-design/contracts';
 import { publicFileMutationHandler } from '../public-file-mutation-handler.js';
 import { createPublicFileMutations, type PublicFileMutations } from '../../collab/public-file-mutations.js';
+import { realpathSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { load } from 'cheerio';
@@ -6691,9 +6692,24 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       // of the project's filesystem root (limits huge worktree scans).
       let rootRel = null;
       if (pathFilter) {
+        if (pathFilter.includes('\\') || pathFilter.split(/[\\/]+/).includes('..')) {
+          return sendApiError(res, 400, 'BAD_REQUEST', 'path must be inside the project directory');
+        }
         const projectDir = resolveProjectDir(PROJECTS_DIR, req.params.id, project.metadata);
         const target = path.resolve(projectDir, pathFilter);
-        if (target !== projectDir && !target.startsWith(projectDir + path.sep)) {
+        let realBase = path.resolve(projectDir);
+        try {
+          realBase = realpathSync(projectDir);
+        } catch {
+          // Project dir may not exist yet; textual containment is enforced below.
+        }
+        let realTarget = path.resolve(realBase, pathFilter);
+        try {
+          realTarget = realpathSync(target);
+        } catch {
+          // Path may not exist yet; listFiles() re-checks realpath before reading.
+        }
+        if (realTarget !== realBase && !realTarget.startsWith(realBase + path.sep)) {
           return sendApiError(res, 400, 'BAD_REQUEST', 'path must be inside the project directory');
         }
         const rel = path.relative(projectDir, target);
